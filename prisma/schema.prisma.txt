@@ -1,0 +1,71 @@
+generator client {
+  provider      = "prisma-client-js"
+  // output        = "../generated/prisma"
+  moduleFormat  = "cjs"
+}
+
+datasource db {
+  provider      = "postgresql"
+  // url           = env("DATABASE_URL")
+}
+
+model User {
+  id          Int @default(autoincrement()) @id
+  unique_name String @unique
+  first_name  String
+  last_name   String
+  chronotypes Chronotype[]
+  profiles    Profile[]
+  charts      Chart[]
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+}
+
+model Chronotype {
+  id          Int @default(autoincrement()) @id
+  user_id     Int
+  user        User @relation(fields: [user_id], references: [id])
+  type        String
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+}
+
+model Profile {
+  id                  Int @default(autoincrement()) @id
+  user_id             Int
+  user                User @relation(fields: [user_id], references: [id])
+  age                 Int
+  tag                 String?
+  time_wake_up        Int
+  time_to_bed         Int
+  sleep_quality       Int
+  time_great          String
+  exam_time           String
+  exercise_time       String
+  important_meal      String
+  important_meal_time DateTime
+  energy_decline      String
+  early_rise          String
+  daytime_sleep       String
+  state_morning       String
+  daily_routine       String
+  when_tired          String
+  me_desc             String
+  great_day_desc      String
+  created_at          DateTime @default(now())
+  updated_at          DateTime @updatedAt
+}
+
+model Chart {
+  id      Int @default(autoincrement()) @id
+  user_id Int
+  user    User @relation(fields: [user_id], references: [id])
+  chart   Json @default("{}")
+}
+
+model Admin {
+  id          Int @default(autoincrement()) @id
+  unique_name String @unique
+  first_name  String
+  last_name   String
+}
