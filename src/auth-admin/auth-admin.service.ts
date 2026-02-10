@@ -2,7 +2,7 @@ import { Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from 'src/prisma/prisma.service';
 import refreshJwtConfig from './configs/refresh-jwt.config';
-import { ConfigType } from '@nestjs/config';
+import { ConfigService, ConfigType } from '@nestjs/config';
 import { CreateAdminDto, SigninAdminDto } from './dto/admin.dto';
 import { StringValue } from 'ms';
 import { AuthJwtPayload } from './types/auth-jwtPayloads';
@@ -12,7 +12,8 @@ export class AuthAdminService {
     constructor(
         private readonly prisma: PrismaService,
         private readonly jwtService: JwtService,
-        @Inject(refreshJwtConfig.KEY) private refreshTokenConfig: ConfigType<typeof refreshJwtConfig>
+        private readonly configService: ConfigService
+        // @Inject(refreshJwtConfig.KEY) private refreshTokenConfig: ConfigType<typeof refreshJwtConfig>
     ) {}
 
     async signup(dto: CreateAdminDto) {
@@ -67,15 +68,23 @@ export class AuthAdminService {
             throw new UnauthorizedException("Админ с таким уникальным именем не существует");
         }
 
-        // const isMatch = await bcrypt.compare(dto.id, user.unique_name);
-        // if (!isMatch) throw new UnauthorizedException("Пароль не верный");
+        // const access_token = await this.jwtService.signAsync(payload);
 
         const payload = { sub: admin.id, unique_name: admin.unique_name };
-        const access_token = await this.jwtService.signAsync(payload);
-        const refresh_token = await this.jwtService.signAsync(payload, {
-            secret: this.refreshTokenConfig.secret as string,
-            expiresIn: this.refreshTokenConfig.signOptions?.expiresIn as StringValue,
+
+        const access_token = await this.jwtService.signAsync(payload, {
+            expiresIn: this.configService.get('JWT_EXPIRE_IN', '1h'),
         });
+
+        const refresh_token = await this.jwtService.signAsync(payload, {
+            secret: this.configService.get('REFRESH_JWT_SECRET'),
+            expiresIn: this.configService.get('REFRESH_JWT_EXPIRE_IN', '1d'),
+        });
+
+        // const refresh_token = await this.jwtService.signAsync(payload, {
+        //     secret: this.configService.get<string>('REFRESH_JWT_SECRET') as any,
+        //     expiresIn: this.configService.get<string>('REFRESH_JWT_EXPIRE_IN', '1d') as any,
+        // });
 
         return {
             id: +admin.id,
@@ -84,13 +93,44 @@ export class AuthAdminService {
         }
     }
 
-    refreshToken(adminId: number) {
-        const payload: AuthJwtPayload = { sub: adminId };
-        const token = this.jwtService.sign(payload);
+    async refreshToken(refreshToken: string) {
+        try {
+            // Верифицируем refresh токен
+            const payload = await this.jwtService.verifyAsync(refreshToken, {
+                secret: this.configService.get('REFRESH_JWT_SECRET'),
+            });
 
-        return {
-            id: adminId,
-            token
+            // Проверяем, существует ли пользователь
+            const admin = await this.prisma.admin.findUnique({
+                where: { id: payload.sub },
+            });
+
+            if (!admin) {
+                throw new UnauthorizedException('Админ не найден');
+            }
+
+            // Генерируем новый access token
+            const newAccessToken = await this.jwtService.signAsync(
+                { sub: admin.id, unique_name: admin.unique_name },
+                { expiresIn: this.configService.get('JWT_EXPIRE_IN', '1h') }
+            );
+
+            return {
+                access_token: newAccessToken,
+                id: admin.id,
+            };
+        } catch (error) {
+            throw new UnauthorizedException('Refresh token неверный');
         }
     }
+
+    // refreshToken(adminId: number) {
+    //     const payload: AuthJwtPayload = { sub: adminId };
+    //     const token = this.jwtService.sign(payload);
+
+    //     return {
+    //         id: adminId,
+    //         token
+    //     }
+    // }
 }

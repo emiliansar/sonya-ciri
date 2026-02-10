@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Post, Request, UseGuards } from '@nestjs/common';
 import { AuthAdminService } from './auth-admin.service';
 import { CreateAdminDto, SigninAdminDto } from './dto/admin.dto';
-import { AuthGuard } from '@nestjs/passport';
+import { AuthGuard } from './guards/jwt.guard';
 import { RefreshAuthGuard } from './guards/refresh.guard';
 
 @Controller('auth-admin')

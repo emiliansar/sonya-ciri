@@ -2,7 +2,7 @@ import { Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from 'src/prisma/prisma.service';
 import refreshJwtConfig from './configs/refresh-jwt.config';
-import { ConfigType } from '@nestjs/config';
+import { ConfigService, ConfigType } from '@nestjs/config';
 import { CreateUserDto, SigninUserDto } from './dto/user.dto';
 import { StringValue } from 'ms';
 import { AuthJwtPayload } from './types/auth-jwtPayloads';
@@ -12,7 +12,8 @@ export class AuthUserService {
     constructor(
         private readonly prisma: PrismaService,
         private readonly jwtService: JwtService,
-        @Inject(refreshJwtConfig.KEY) private refreshTokenConfig: ConfigType<typeof refreshJwtConfig>
+        private readonly configService: ConfigService
+        // @Inject(refreshJwtConfig.KEY) private refreshTokenConfig: ConfigType<typeof refreshJwtConfig>
     ) {}
 
     async signup(dto: CreateUserDto) {
@@ -71,11 +72,25 @@ export class AuthUserService {
         // if (!isMatch) throw new UnauthorizedException("Пароль не верный");
 
         const payload = { sub: user.id, unique_name: user.unique_name };
-        const access_token = await this.jwtService.signAsync(payload);
-        const refresh_token = await this.jwtService.signAsync(payload, {
-            secret: this.refreshTokenConfig.secret as string,
-            expiresIn: this.refreshTokenConfig.signOptions?.expiresIn as StringValue,
+
+        const access_token = await this.jwtService.signAsync(payload, {
+            expiresIn: this.configService.get('JWT_EXPIRE_IN', '1h'),
         });
+
+        const refresh_token = await this.jwtService.signAsync(payload, {
+            secret: this.configService.get('REFRESH_JWT_SECRET'),
+            expiresIn: this.configService.get('REFRESH_JWT_EXPIRE_IN', '1d'),
+        });
+
+        // const access_token = await this.jwtService.signAsync(payload);
+        // const refresh_token = await this.jwtService.signAsync(payload, {
+        //     secret: this.configService.get('REFRESH_JWT_SECRET'),
+        //     expiresIn: this.configService.get('REFRESH_JWT_EXPIRE_IN', '1d'),
+        // });
+        // const refresh_token = await this.jwtService.signAsync(payload, {
+        //     secret: this.refreshTokenConfig.secret as string,
+        //     expiresIn: this.refreshTokenConfig.signOptions?.expiresIn as StringValue,
+        // });
 
         return {
             id: +user.id,
@@ -84,13 +99,44 @@ export class AuthUserService {
         }
     }
 
-    refreshToken(userId: number) {
-        const payload: AuthJwtPayload = { sub: userId };
-        const token = this.jwtService.sign(payload);
+    async refreshToken(refreshToken: string) {
+        try {
+            // Верифицируем refresh токен
+            const payload = await this.jwtService.verifyAsync(refreshToken, {
+                secret: this.configService.get('REFRESH_JWT_SECRET'),
+            });
 
-        return {
-            id: userId,
-            token
+            // Проверяем, существует ли пользователь
+            const user = await this.prisma.user.findUnique({
+                where: { id: payload.sub },
+            });
+
+            if (!user) {
+                throw new UnauthorizedException('Пользователь не найден');
+            }
+
+            // Генерируем новый access token
+            const newAccessToken = await this.jwtService.signAsync(
+                { sub: user.id, unique_name: user.unique_name },
+                { expiresIn: this.configService.get('JWT_EXPIRE_IN', '1h') }
+            );
+
+            return {
+                access_token: newAccessToken,
+                id: user.id,
+            };
+        } catch (error) {
+            throw new UnauthorizedException('Refresh token неверный');
         }
     }
+
+    // refreshToken(userId: number) {
+    //     const payload: AuthJwtPayload = { sub: userId };
+    //     const token = this.jwtService.sign(payload);
+
+    //     return {
+    //         id: userId,
+    //         token
+    //     }
+    // }
 }

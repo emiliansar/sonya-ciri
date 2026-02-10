@@ -3,30 +3,17 @@ import { AuthUserService } from './auth-user.service';
 import { AuthUserController } from './auth-user.controller';
 import { JwtModule } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
+import { JwtStrategy } from './strategies/jwt.strategy';
+import { RefreshJwtStrategy } from './strategies/refresh.strategy';
 
 @Module({
-  imports: [
-    // JwtModule.register({
-    //   secret: process.env.JWT_SECRET,
-    //   signOptions: {
-    //     expiresIn: '1h'
-    //   }
-    // })
-  ],
+  imports: [],
   controllers: [AuthUserController],
   providers: [
     AuthUserService,
-    {
-      provide: 'CONFIGURATION(refresh-jwt)',
-      useFactory: (configService: ConfigService) => ({
-        secret: configService.get<string>('JWT_REFRESH_SECRET', 'refresh-secret'),
-        expiresIn: configService.get<string>('JWT_REFRESH_EXPIRATION', '7d'),
-      }),
-      inject: [ConfigService],
-    },
+    // JwtStrategy,
+    // RefreshJwtStrategy
   ],
-  exports: [
-    AuthUserService
-  ]
+  exports: [AuthUserService]
 })
 export class AuthUserModule {}
